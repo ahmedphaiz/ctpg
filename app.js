@@ -178,9 +178,17 @@ const closeSheet = () => sheet.open && sheet.close();
 const titleRow = t => `<div class="row"><h2 id="sheetTitle" tabindex="-1">${t}</h2><button class="link" data-do="close">Cancel</button></div>`;
 const fail = m => { const e = sheet.querySelector('.err'); e.textContent = m; e.scrollIntoView({ block: 'nearest' }); };
 
+// A date or time box: shows the choice in the app's own style, with the phone's picker opening on tap anywhere.
+const shown = (type, v) => !v ? (type === 'date' ? 'Choose date' : 'Set time') : type === 'date' ? fmt(v, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : v;
+const whenBox = (type, value, attrs) => `<span class="when${value ? '' : ' empty'}"><span class="face" aria-hidden="true">${shown(type, value)}</span><svg viewBox="0 0 24 24" aria-hidden="true">${type === 'date' ? '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>' : '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>'}</svg><input type="${type}" value="${esc(value)}" ${attrs}></span>`;
+for (const ev of ['input', 'change', 'focusout']) document.addEventListener(ev, e => {
+  const w = e.target.closest?.('.when'); if (!w) return;
+  w.classList.toggle('empty', !e.target.value); w.querySelector('.face').textContent = shown(e.target.type, e.target.value);
+});
+
 function pick({ title, date, extra = '', onPick, acts = {} }) {
   const live = date === today(); let edited = !live;
-  openSheet(`${titleRow(title)}<div><label for="pTime">Time</label><input type="time" id="pTime" value="${live ? now() : ''}"></div>
+  openSheet(`${titleRow(title)}<div><label for="pTime">Time</label>${whenBox('time', live ? now() : '', 'id="pTime"')}</div>
     <p class="err" role="alert"></p>${extra}
     <div><label for="pFind">Find or add a place</label><input id="pFind" maxlength="60" autocomplete="off" enterkeyhint="done"></div><div class="grid" id="pGrid"></div>`,
   { ...acts, place: async b => { const err = await onPick(b.dataset.place, $('#pTime').value && !edited ? now() : $('#pTime').value); if (err) fail(err); } });
@@ -232,13 +240,13 @@ function editor(orig, date) {
   const draw = () => {
     const keep = sheet.scrollTop, n = d.points.length;
     openSheet(`${titleRow(orig ? (d.done ? 'Edit trip' : 'Edit open trip') : 'Add missed trip')}
-      ${d.done ? `<div><label for="eDate">Date</label><input type="date" id="eDate" value="${esc(d.date)}" max="${today()}"></div>` : ''}
+      ${d.done ? `<div><label for="eDate">Date</label>${whenBox('date', d.date, `id="eDate" max="${today()}"`)}</div>` : ''}
       <div>${d.points.map((p, i) => {
         const name = i === 0 ? 'Start' : d.done && i === n - 1 ? 'End' : `Stop ${i}`;
         const opts = places(); if (p.place && !opts.includes(p.place)) opts.unshift(p.place);
         return `<div class="pt"><span class="label">${name}</span>${p.typed ? `<input class="pp" value="${esc(p.place)}" maxlength="60" placeholder="New place" aria-label="${name} place">`
-          : `<select class="pp" aria-label="${name} place"><option value="">Choose place</option>${opts.map(o => `<option ${o === p.place ? 'selected' : ''}>${esc(o)}</option>`).join('')}<option value="+">New place\u2026</option></select>`}
-          <input type="time" value="${esc(p.time)}" aria-label="${name} time">${i > 0 && !(d.done && i === n - 1) ? `<button data-do="drop" data-i="${i}" aria-label="Remove ${name}">\u00d7</button>` : '<span></span>'}</div>`;
+          : `<select class="pp" aria-label="${name} place"><option value="">Place</option>${opts.map(o => `<option ${o === p.place ? 'selected' : ''}>${esc(o)}</option>`).join('')}<option value="+">New place\u2026</option></select>`}
+          ${whenBox('time', p.time, `aria-label="${name} time"`)}${i > 0 && !(d.done && i === n - 1) ? `<button data-do="drop" data-i="${i}" aria-label="Remove ${name}">\u00d7</button>` : '<span></span>'}</div>`;
       }).join('')}<button class="link" data-do="more">+ Add stop</button></div>
       ${peopleFields(d, 'e-')}
       <div><label for="eDetails">Details (optional)</label><textarea id="eDetails" maxlength="600">${esc(d.details)}</textarea></div>
