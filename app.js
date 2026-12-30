@@ -127,11 +127,12 @@ function todayScreen() {
       <ol class="route live">${t.points.map((p, i) => `<li class="${i ? '' : 'first'}"><b>${esc(p.place)}</b><time>${p.time}</time></li>`).join('')}
       <li class="next"><button class="plus" data-act="stop"><i><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></i>Add stop</button></li></ol></section>
       <section class="stack" style="margin-top:22px">${peopleFields(t, 't-')}<div><label for="details">Details (optional)</label><textarea id="details" maxlength="600" placeholder="Passenger or purpose">${esc(t.details)}</textarea></div>
-      <button class="btn end" data-act="end">End trip</button></section>`;
+      <button class="btn end" data-act="end" ${t.points.length < 2 ? 'disabled' : ''}>End trip</button>
+      ${t.points.length < 2 ? '<p class="soft">Add the place you arrive at. Then you can end the trip.</p>' : `<p class="soft">Ends at the last stop: ${esc(last(t).place)}, ${last(t).time}.</p>`}</section>`;
   } else h += `<section><button class="btn big" data-act="start">Start trip</button></section>`;
   return h + dayBlock(d);
 }
-const elapsed = t => t.date !== today() ? 'Add when and where it ended.' : `Started ${t.points[0].time}, ${span(Math.max(0, mins(now()) - mins(t.points[0].time)))} so far`;
+const elapsed = t => t.date !== today() ? 'Add any missing stops, then end it.' : `Started ${t.points[0].time}, ${span(Math.max(0, mins(now()) - mins(t.points[0].time)))} so far`;
 function historyScreen() {
   const days = daysWithTrips(); let month = '', h = '';
   if (!days.length) h = '<h2>No trips yet</h2><p class="soft">Each day with a trip is listed here, and its report can be shared again at any time.</p>';
@@ -224,12 +225,11 @@ function addStop() {
   const t = openTrip(); if (!t) return render();
   pick({ title: 'Which stop?', date: t.date, onPick: (place, time) => { const n = latest(t); n.points.push({ place, time }); return commit(n, 'Stop added'); } });
 }
-function endTrip() {
-  const t = openTrip(); if (!t) return render(); const z = last(t);
-  pick({ title: 'Where did the trip end?', date: t.date,
-    extra: t.points.length > 1 ? `<button class="btn quiet" data-do="here">Ended at last stop: ${esc(z.place)}, ${z.time}</button>` : '',
-    acts: { here: async () => { const n = latest(t); n.done = true; const e = await commit(n, 'Trip ended'); if (e) fail(e); } },
-    onPick: (place, time) => { const n = latest(t); n.points.push({ place, time }); n.done = true; return commit(n, 'Trip ended'); } });
+function endTrip() {               // ends at the last stop recorded, nothing to fill in
+  const t = openTrip(); if (!t || t.points.length < 2) return render(); const z = last(t);
+  ask('End this trip?', `It ends at the last stop: ${z.place}, ${z.time}.`, 'End trip', async () => {
+    const n = latest(t); n.done = true; const e = await commit(n, 'Trip ended'); if (e) toast(e, 7000);
+  });
 }
 function editor(orig, date) {
   const d = orig ? copy(orig) : { id: uid(), date, done: true, details: '', ...lastPeople(), points: [{ place: '', time: '' }, { place: '', time: '' }] };
